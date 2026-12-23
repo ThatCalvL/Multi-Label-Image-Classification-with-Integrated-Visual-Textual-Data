@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from mlic.data import CLASS_IDS, DATA_ROOT, encode_labels, make_splits, read_csv
+from mlic.data import DATA_ROOT, encode_labels, make_splits, read_csv
 from mlic.extract import FEATURES, device
 from mlic.heads import HEADS, MODALITIES
 from mlic.losses import LOSSES
@@ -57,7 +57,7 @@ def train(args, features: dict, y: np.ndarray, splits: dict, seed: int):
     class_text = None
     if prompts.exists() and not args.random_queries:
         class_text = torch.from_numpy(np.load(prompts))
-    head = HEADS[args.head](dims, len(CLASS_IDS), modality=args.modality, class_text=class_text)
+    head = HEADS[args.head](dims, y.shape[1], modality=args.modality, class_text=class_text)
     head.to(dev)
     optimizer = torch.optim.AdamW(head.parameters(), args.lr, weight_decay=args.weight_decay)
     steps = args.epochs * (len(splits["train"]) // args.batch_size)
