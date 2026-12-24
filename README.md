@@ -9,16 +9,18 @@ controlled evaluation.
 
 ### Against current encoders
 
+![Bar chart of mAP on the 18-class test split. Ours 92.5, SigLIP2 SO400M 86.7, SigLIP2 ViT-B/16 84.7, DINOv3 ViT-B/16 82.0, CLIP ViT-B/32 77.4.](docs/figures/encoders_18_class.png)
+
 Scores in % on a held-out test split of 3,000 images. Every model was trained and tested on the
 same images. The public encoders are frozen and get a linear layer, the usual way to compare
 encoders, and their rows are averaged over three seeds. Our model is a single run.
 
 | Model | Input | F1 per image | F1 micro | F1 macro | mAP |
 |---|---|---|---|---|---|
-| [CLIP](https://arxiv.org/abs/2103.00020) ViT-B/32 | image | 86.0 | 82.4 | 71.2 | 77.4 |
-| [DINOv3](https://arxiv.org/abs/2508.10104) ViT-B/16 | image | 88.4 | 85.4 | 76.7 | 82.0 |
-| [SigLIP2](https://arxiv.org/abs/2502.14786) ViT-B/16 | image | 89.4 | 86.2 | 78.8 | 84.7 |
-| [SigLIP2](https://arxiv.org/abs/2502.14786) SO400M | image and caption | 90.8 | 87.9 | 82.5 | 86.7 |
+| [CLIP ViT-B/32](https://arxiv.org/abs/2103.00020) | image | 86.0 | 82.4 | 71.2 | 77.4 |
+| [DINOv3 ViT-B/16](https://arxiv.org/abs/2508.10104) | image | 88.4 | 85.4 | 76.7 | 82.0 |
+| [SigLIP2 ViT-B/16](https://arxiv.org/abs/2502.14786) | image | 89.4 | 86.2 | 78.8 | 84.7 |
+| [SigLIP2 SO400M](https://arxiv.org/abs/2502.14786) | image and caption | 90.8 | 87.9 | 82.5 | 86.7 |
 | **Ours: SigLIP2 SO400M, label-query head, last 4 blocks fine-tuned** | image and caption | **93.6** | **91.9** | **88.2** | **92.5** |
 
 Our model scores highest on every metric. It is 5.8 mAP points ahead of the same encoder with a
@@ -27,6 +29,8 @@ linear layer and the same inputs: the label-query head adds 5.1 and fine-tuning 
 All runs are in [`results/RESULTS.md`](results/RESULTS.md).
 
 ### Against published models on COCO-80
+
+![Bar chart of mAP on COCO-80. ADDS 93.5, ML-Decoder 91.4, ProCI 91.4, Query2Label 91.3, our first baseline 90.1.](docs/figures/coco80.png)
 
 COCO-80 is the standard benchmark for this task: images only, 80 classes, trained on train2014 and
 tested on val2014. **Our model for it is still being trained.** Only a first baseline has been
@@ -98,6 +102,7 @@ bash scripts/run_experiments.sh
 # 3. Build the tables and figure
 python -m mlic.report --baseline clip-b32_legacy_bce_both \
   --final siglip2-so400m_finetune_both_b4_randomq
+python -m mlic.compare  # the two charts above
 
 # 4. Write a Kaggle submission
 python -m mlic.extract siglip2-so400m --split test

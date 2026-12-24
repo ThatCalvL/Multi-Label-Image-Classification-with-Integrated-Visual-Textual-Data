@@ -1,0 +1,6 @@
+model,year,input_px,mAP,source
+"ADDS, ViT-L",2022,1344,93.54,https://arxiv.org/abs/2208.09562
+"ProCI, Swin-L",2026,384,91.4,https://openaccess.thecvf.com/content/CVPR2026/papers/Li_Prototype-based_Causal_Intervention_for_Multi-Label_Image_Classification_CVPR_2026_paper.pdf
+"ML-Decoder, TResNet-XL",2021,640,91.4,https://arxiv.org/abs/2111.12933
+"Query2Label, CvT-w24",2021,384,91.3,https://arxiv.org/abs/2107.10834
+"Ours, first baseline",2026,256,90.11,mean of three seeds on all 40504 val2014 images
