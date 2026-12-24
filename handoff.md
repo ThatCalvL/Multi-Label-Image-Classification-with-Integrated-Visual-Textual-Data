@@ -172,19 +172,18 @@ set.
 | Code, tests and this file | branch `ThatCalvL/tigerfish` | |
 | Checkpoints: 19 trained heads with their holdout predictions | `artifacts/runs/` | 0.5 GB |
 | Dated log of every score and decision | `artifacts/ledger.md` | |
-| Encoder features, which can be recomputed | `artifacts/features/` | 295 GB |
+| Encoder features for step 1 of the plan, which can be recomputed | `artifacts/features/` | 53 GB |
 | COCO 2014 images and labels | `data/coco/` | 20 GB |
 | Helper scripts, papers and licence texts | `artifacts/tools/`, `artifacts/evidence/` | 17 MB |
 
 **Git ignores `artifacts/` and `data/`, so they exist only on the desktop, in the `plankton`
 worktree. Deleting that worktree deletes the checkpoints.**
 
-The plan needs only one feature folder, `coco_siglip2-so400m-512_512px_g32` (54 GB). The other six
-(241 GB) can be deleted.
+The features of the first baseline and of the encoders that were dropped were deleted on 24 December
+2026. The plan does not need them, and their checkpoints and scores are kept.
 
 ## Questions for the owner
 
-- May the six unneeded feature folders be deleted?
 - Should the README show example photos with each model's predictions side by side, once the model is
   trained?
 - Should the README mention a University of Sydney paper,
