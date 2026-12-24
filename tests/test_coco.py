@@ -1,7 +1,18 @@
 import numpy as np
 import pytest
+import torch
 
-from mlic.coco import COCO, coco_metrics, holdout, load_labels
+from mlic.coco import (
+    COCO,
+    Features,
+    coco_metrics,
+    feature_folder,
+    holdout,
+    load_labels,
+    probe_rows,
+    split_rows,
+    write_features,
+)
 
 
 def test_metrics_match_hand_calculation():
@@ -26,3 +37,48 @@ def test_val2014_has_the_published_size():
     names, y = load_labels("val")
     assert y.shape == (40504, 80) and len(set(names)) == 40504
     assert (y.sum(1) > 0).sum() == 40137
+
+
+def test_feature_folders_never_collide():
+    """A second resolution or grid must not overwrite the first one's features."""
+    settings = [(None, 8), (None, 16), (512, 8), (512, 16), (640, 16)]
+    folders = {feature_folder("siglip2-so400m", size, grid) for size, grid in settings}
+    assert len(folders) == len(settings)
+    assert feature_folder("siglip2-so400m", None, 8).name == "coco_siglip2-so400m"
+
+
+def test_probe_keeps_the_whole_holdout_and_adds_only_training_rows():
+    parts, rows = holdout(1000), probe_rows(1000, 100)
+    assert set(parts["val"]) <= set(rows)
+    assert len(set(rows) - set(parts["val"])) == 100 == len(rows) - len(parts["val"])
+    # A smaller probe is a subset of a larger one, so results stay comparable.
+    assert set(probe_rows(1000, 50)) < set(rows)
+
+
+def test_probe_splits_point_at_the_same_images():
+    rows = probe_rows(1000, 100)
+    parts = split_rows(rows, 1000)
+    assert set(rows[parts["val"]]) == set(holdout(1000)["val"])
+    assert set(rows[parts["train"]]) <= set(holdout(1000)["train"])
+
+
+def test_features_written_in_batches_read_back_by_row(tmp_path):
+    tokens = np.random.default_rng(0).normal(size=(6, 16, 3)).astype(np.float16)
+    path = tmp_path / "image_tokens.npy"
+    write_features(path, len(tokens), (torch.from_numpy(tokens[i : i + 4]) for i in (0, 4)))
+    assert np.array_equal(np.load(path), tokens)  # an ordinary .npy file
+    index = torch.tensor([4, 1])
+    full = Features(path)
+    assert full.shape == (6, 16, 3)
+    assert np.array_equal(full[index].numpy(), tokens[[4, 1]])
+    pooled = Features(path, grid=2)[index]
+    corner = tokens[4].reshape(4, 4, 3)[:2, :2].mean((0, 1))
+    assert pooled.shape == (2, 4, 3) and np.allclose(pooled[0, 0], corner, atol=1e-2)
+    path.unlink()  # Windows refuses this while a file is mapped, which is what filled the RAM
+
+
+def test_an_unfinished_feature_file_is_not_left_behind(tmp_path):
+    """A stopped extraction must not leave a file that looks complete."""
+    with pytest.raises(AssertionError, match="4 of 6"):
+        write_features(tmp_path / "x.npy", 6, iter([torch.zeros(4, 2)]))
+    assert not (tmp_path / "x.npy").exists()

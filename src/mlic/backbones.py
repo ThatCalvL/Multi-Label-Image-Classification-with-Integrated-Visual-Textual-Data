@@ -1,7 +1,7 @@
 """Pretrained encoders behind one interface.
 
 Every encoder returns pooled embeddings plus token sequences, so the same heads run on any
-of them. Patch tokens are average-pooled to at most an 8x8 grid.
+of them. Patch tokens are average-pooled to at most a ``grid`` x ``grid`` map, 8x8 by default.
 """
 
 import open_clip
@@ -20,32 +20,42 @@ BACKBONES = {
     "siglip2-b16": ("open_clip", "ViT-B-16-SigLIP2-256", "webli", True),
     "siglip2-so400m": ("open_clip", "ViT-SO400M-16-SigLIP2-256", "webli", True),
     "dinov3-b16": ("timm", "vit_base_patch16_dinov3.lvd1689m", None, True),
+    # Image towers only, used at higher resolution on COCO-80.
+    "siglip2-so400m-512": ("timm", "vit_so400m_patch16_siglip_512.v2_webli", None, True),
+    "tipsv2-so400m": ("timm", "vit_so400m_patch14_reg1_tipsv2.webli", None, True),
+    "pe-core-l14": ("timm", "vit_pe_core_large_patch14_336.fb", None, True),
+    "dinov3-l16": ("timm", "vit_large_patch16_dinov3.lvd1689m", None, True),
+    "dinov3-h16": ("timm", "vit_huge_plus_patch16_dinov3.lvd1689m", None, True),
 }
 
 
-def pool_grid(tokens: torch.Tensor) -> torch.Tensor:
+def pool_grid(tokens: torch.Tensor, size: int = GRID) -> torch.Tensor:
     b, n, d = tokens.shape
     side = int(n**0.5)
-    if side <= GRID:
+    if side <= size:
         return tokens
     grid = tokens.transpose(1, 2).reshape(b, d, side, side)
-    # adaptive_avg_pool2d on MPS needs the side to be a multiple of GRID.
-    if side % GRID:
-        grid = F.interpolate(grid.float(), (2 * GRID, 2 * GRID), mode="bilinear").to(grid)
-    return F.adaptive_avg_pool2d(grid, GRID).flatten(2).transpose(1, 2)
+    # adaptive_avg_pool2d on MPS needs the side to be a multiple of the output size.
+    if side % size:
+        grid = F.interpolate(grid.float(), (2 * size, 2 * size), mode="bilinear").to(grid)
+    return F.adaptive_avg_pool2d(grid, size).flatten(2).transpose(1, 2)
 
 
 class Backbone(nn.Module):
-    def __init__(self, name: str):
+    def __init__(self, name: str, size: int | None = None, grid: int = GRID):
+        """``size`` overrides the input resolution of the timm encoders."""
         super().__init__()
+        self.grid = grid
         library, arch, weights, squash = BACKBONES[name]
         self.library = library
         if library == "timm":
-            self.model = timm.create_model(arch, pretrained=True, num_classes=0)
+            resize = {"img_size": size} if size else {}
+            self.model = timm.create_model(arch, pretrained=True, num_classes=0, **resize)
             cfg = timm.data.resolve_model_data_config(self.model)
-            size, mean, std = cfg["input_size"][-1], cfg["mean"], cfg["std"]
+            size, mean, std = size or cfg["input_size"][-1], cfg["mean"], cfg["std"]
             self.tokenizer = None
         else:
+            assert size is None, "open_clip encoders run at their own resolution"
             self.model = open_clip.create_model(arch, pretrained=weights)
             size = self.model.visual.image_size
             size = size[0] if isinstance(size, tuple) else size
@@ -73,14 +83,16 @@ class Backbone(nn.Module):
         if self.library == "timm":
             out = self.model.forward_features(x)
             patches = out[:, self.model.num_prefix_tokens :]
-            return out[:, 0], pool_grid(patches)
+            attention_pooled = getattr(self.model, "attn_pool", None) is not None
+            pooled = self.model.forward_head(out) if attention_pooled else out[:, 0]
+            return pooled, pool_grid(patches, self.grid)
         if self.is_siglip:
             trunk = self.model.visual.trunk
             tokens = trunk.forward_features(x)
-            return trunk.forward_head(tokens), pool_grid(tokens)
+            return trunk.forward_head(tokens), pool_grid(tokens, self.grid)
         self.model.visual.output_tokens = True
         pooled, tokens = self.model.visual(x)
-        return pooled, pool_grid(tokens)
+        return pooled, pool_grid(tokens, self.grid)
 
     def encode_text(self, ids: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Pooled and per-token caption features. CLIP exposes only the pooled one."""
