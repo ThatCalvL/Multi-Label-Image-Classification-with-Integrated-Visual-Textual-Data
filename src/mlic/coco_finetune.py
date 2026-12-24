@@ -70,7 +70,8 @@ class ImageModel(Model):
 def build(args) -> ImageModel:
     backbone = Backbone(args.backbone, args.size, args.grid)
     dims = dict.fromkeys(("image_tokens", "image_pooled"), backbone.model.num_features)
-    head = LabelQueryHead(dims, CLASSES, "image", width=args.width, layers=args.layers)
+    options = {"width": args.width, "layers": args.layers, "evidence": args.evidence}
+    head = LabelQueryHead(dims, CLASSES, "image", **options)
     return ImageModel(backbone, head)
 
 
@@ -229,7 +230,7 @@ def run_score(args) -> None:
     print(json.dumps(result, indent=2))
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("train")
@@ -240,6 +241,7 @@ def main() -> None:
     p.add_argument("--init", help="mlic.coco head run to start the head from")
     p.add_argument("--width", type=int, default=384)
     p.add_argument("--layers", type=int, default=2)
+    p.add_argument("--evidence", action="store_true", help="also score every patch")
     p.add_argument("--blocks", type=int, default=12, help="last encoder blocks to tune")
     p.add_argument("--loss", default="bce", choices=LOSSES)
     p.add_argument("--epochs", type=int, default=3)
@@ -259,7 +261,11 @@ def main() -> None:
     p.add_argument("--max-steps", type=int, help="trial run only")
     p = commands.add_parser("score", help="val2014, once, for the final model")
     p.add_argument("run")
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main() -> None:
+    args = parse_args()
     run_train(args) if args.command == "train" else run_score(args)
 
 

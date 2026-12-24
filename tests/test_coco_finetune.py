@@ -10,7 +10,8 @@ from torchvision import transforms as T
 
 from mlic.backbones import Backbone
 from mlic.coco import holdout
-from mlic.coco_finetune import augmentation, claim_test_set, datasets, fit
+from mlic.coco_finetune import augmentation, build, claim_test_set, datasets, fit, parse_args
+from mlic.heads import LabelQueryHead
 
 ARGS = SimpleNamespace(
     epochs=4, accumulate=1, weight_decay=0.05, ema=0.9, loss="bce", seed=0, max_steps=None
@@ -123,3 +124,16 @@ def test_augmentation_sets_the_smallest_crop_and_adds_randaugment_on_request(mon
     crop = augmentation(backbone, crop=1.0, randaugment=False).transforms[0](ramp)
     assert crop.size == (64, 64)
     assert np.ptp(np.asarray(crop)) > 240
+
+
+def test_the_head_fits_a_frozen_run_with_the_same_options(monkeypatch):
+    """Fine-tuning starts from a head trained by ``mlic.coco head`` with the same settings."""
+    create = timm.create_model
+    monkeypatch.setattr(timm, "create_model", lambda a, pretrained, **k: create(a, **k))
+    command = "train dinov3-l16 --name x --size 64 --grid 4 --width 64 --layers 1 --evidence"
+    with torch.device("meta"):
+        model = build(parse_args(command.split()))
+    dims = {"image_tokens": 1024, "image_pooled": 1024}
+    frozen = LabelQueryHead(dims, 80, "image", width=64, layers=1, evidence=True)
+    shapes = {k: v.shape for k, v in frozen.state_dict().items()}
+    assert {k: v.shape for k, v in model.head.state_dict().items()} == shapes

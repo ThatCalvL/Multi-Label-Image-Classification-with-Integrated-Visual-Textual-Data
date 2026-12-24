@@ -6,10 +6,13 @@ from mlic.coco import (
     COCO,
     Features,
     coco_metrics,
+    encode,
     feature_folder,
     holdout,
     load_labels,
+    parse_args,
     probe_rows,
+    run_name,
     split_rows,
     write_features,
 )
@@ -82,3 +85,42 @@ def test_an_unfinished_feature_file_is_not_left_behind(tmp_path):
     with pytest.raises(AssertionError, match="4 of 6"):
         write_features(tmp_path / "x.npy", 6, iter([torch.zeros(4, 2)]))
     assert not (tmp_path / "x.npy").exists()
+
+
+def test_run_names_tell_every_setting_apart():
+    base = "head siglip2-so400m-512 --size 512 --grid 32 --probe 20000"
+    extras = ["", "--pool 16", "--second dinov3-l16:512:32", "--evidence", "--width 768"]
+    extras += [
+        "--layers 4",
+        "--loss asl",
+        "--head linear",
+        "--tag x",
+        "--lr 1e-4",
+        "--epochs 9",
+    ]
+    names = {run_name(parse_args([*base.split(), *extra.split()])) for extra in extras}
+    assert len(names) == len(extras)
+    baseline = parse_args(["head", "siglip2-so400m"])
+    assert run_name(baseline) == "coco_siglip2-so400m_query_bce"  # as already on disk
+
+
+class Loud(torch.nn.Module):
+    """An encoder like DINOv3, with activations too large for float16 (65,504 at most)."""
+
+    library = "timm"
+
+    def __init__(self):
+        super().__init__()
+        self.layer = torch.nn.Linear(4, 4)
+        torch.nn.init.constant_(self.layer.weight, 1e5)
+
+    def encode_image(self, x):
+        out = self.layer(x)
+        return out[:, 0] / 1e5, out / 1e5
+
+
+def test_encoders_with_large_activations_do_not_overflow():
+    x = torch.ones(2, 3, 4)
+    assert not torch.isfinite(Loud().half().encode_image(x.half())[1]).all()
+    tokens = encode(Loud(), x)[1]
+    assert torch.allclose(tokens.float(), torch.full((2, 3, 4), 4.0), rtol=0.01)

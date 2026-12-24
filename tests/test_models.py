@@ -6,7 +6,7 @@ import torch.nn.functional as F
 from PIL import Image
 
 from mlic.backbones import BACKBONES, Backbone, pool_grid
-from mlic.heads import HEADS
+from mlic.heads import HEADS, LabelQueryHead
 from mlic.losses import asymmetric, bce, focal
 
 DIMS = {"image_pooled": 32, "image_tokens": 24, "text_pooled": 32, "text_tokens": 16}
@@ -71,3 +71,31 @@ def test_backbone_accepts_any_size_and_grid(name, monkeypatch):
     pooled, tokens = backbone.encode_image(x)
     assert x.shape == (1, 3, 64, 64)
     assert tokens.shape == (1, 4, pooled.shape[-1])
+
+
+def test_query_head_reads_any_named_sources():
+    """Two encoders can feed one decoder, each with its own projection."""
+    dims = {f"{s}_{k}": d for s, d in (("a", 24), ("b", 16)) for k in ("tokens", "pooled")}
+    head = LabelQueryHead(dims, 18, modality=("a", "b")).eval()
+    torch.nn.init.normal_(head.weight)
+    x = {
+        k: torch.randn(4, 5, d) if k.endswith("tokens") else torch.randn(4, d)
+        for k, d in dims.items()
+    }
+    out = head(x)
+    assert out.shape == (4, 18)
+    for key in dims:  # every input reaches the output
+        assert not torch.allclose(out, head(x | {key: torch.randn_like(x[key])}))
+
+
+def test_patch_evidence_lets_one_patch_decide():
+    """A class seen in a single patch must not be averaged away by the other patches."""
+    dims = {"image_tokens": 8, "image_pooled": 8}
+    head = LabelQueryHead(dims, 3, modality="image", evidence=True).eval()
+    x = {"image_tokens": torch.randn(2, 100, 8), "image_pooled": torch.randn(2, 8)}
+    plain = LabelQueryHead(dims, 3, modality="image").eval()
+    assert torch.equal(head(x), plain(x))  # both start from the bias alone
+    scores = torch.full((1, 100, 3), -4.0)
+    scores[0, 7, 1] = 6.0
+    pooled = head.pool_evidence(scores)[0]
+    assert pooled[1] > 5 and torch.allclose(pooled[[0, 2]], torch.tensor(-4.0))

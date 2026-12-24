@@ -42,7 +42,7 @@ def take(features: dict, index: np.ndarray, dev: str) -> dict:
 @torch.inference_mode()
 def predict_proba(head, features: dict, index: np.ndarray, dev: str) -> np.ndarray:
     head.eval()
-    chunks = np.array_split(index, math.ceil(len(index) / 512))
+    chunks = np.array_split(index, math.ceil(len(index) / 64))
     return np.concatenate(
         [torch.sigmoid(head(take(features, c, dev))).cpu().numpy() for c in chunks]
     )
@@ -57,7 +57,10 @@ def train(args, features: dict, y: np.ndarray, splits: dict, seed: int):
     class_text = None
     if prompts.exists() and not args.random_queries:
         class_text = torch.from_numpy(np.load(prompts))
-    head = HEADS[args.head](dims, y.shape[1], modality=args.modality, class_text=class_text)
+    options = getattr(args, "head_options", {})
+    head = HEADS[args.head](
+        dims, y.shape[1], modality=args.modality, class_text=class_text, **options
+    )
     head.to(dev)
     optimizer = torch.optim.AdamW(head.parameters(), args.lr, weight_decay=args.weight_decay)
     steps = args.epochs * (len(splits["train"]) // args.batch_size)
