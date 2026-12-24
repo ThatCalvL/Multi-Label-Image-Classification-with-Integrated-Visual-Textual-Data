@@ -7,36 +7,53 @@ controlled evaluation.
 
 ## Results
 
-Scores in % on a held-out test split of 3,000 images. Frozen-encoder heads are averaged over
-three seeds; the zero-shot and fine-tuned rows are single runs.
+### Against current encoders
 
-| Model | F1 per image | F1 micro | F1 macro | mAP |
-|---|---|---|---|---|
-| SigLIP2 SO400M, zero-shot | 85.6 | 80.9 | 74.6 | 77.1 |
-| DINOv3 ViT-B/16 + linear layer, image only | 88.4 | 85.4 | 76.7 | 82.0 |
-| 2024 model: CLIP ViT-B/32 + linear layer | 88.2 | 84.8 | 77.1 | 82.1 |
-| SigLIP2 SO400M + linear layer | 90.8 | 87.9 | 82.5 | 86.7 |
-| SigLIP2 SO400M + label-query head | 93.3 | 91.3 | 87.3 | 91.8 |
-| **SigLIP2 SO400M + label-query head, last 4 blocks fine-tuned** | **93.6** | **91.9** | **88.2** | **92.5** |
+Scores in % on a held-out test split of 3,000 images. Every model was trained and tested on the
+same images. The public encoders are frozen and get a linear layer, the usual way to compare
+encoders, and their rows are averaged over three seeds. Our model is a single run.
 
-The final model improves per-image F1 on the 2024 model by 5.4 points (95% paired bootstrap
-interval 4.7 to 6.1). Average precision rises for every class, and small objects such as cars, traffic lights and
-bicycles improve most.
+| Model | Input | F1 per image | F1 micro | F1 macro | mAP |
+|---|---|---|---|---|---|
+| [CLIP](https://arxiv.org/abs/2103.00020) ViT-B/32 | image | 86.0 | 82.4 | 71.2 | 77.4 |
+| [DINOv3](https://arxiv.org/abs/2508.10104) ViT-B/16 | image | 88.4 | 85.4 | 76.7 | 82.0 |
+| [SigLIP2](https://arxiv.org/abs/2502.14786) ViT-B/16 | image | 89.4 | 86.2 | 78.8 | 84.7 |
+| [SigLIP2](https://arxiv.org/abs/2502.14786) SO400M | image and caption | 90.8 | 87.9 | 82.5 | 86.7 |
+| **Ours: SigLIP2 SO400M, label-query head, last 4 blocks fine-tuned** | image and caption | **93.6** | **91.9** | **88.2** | **92.5** |
 
-![Average precision per class for the 2024 model and the final model](docs/figures/per_class_ap.png)
+Our model scores highest on every metric. It is 5.8 mAP points ahead of the same encoder with a
+linear layer and the same inputs: the label-query head adds 5.1 and fine-tuning 0.7.
 
-*Average precision per class, with the number of test images in brackets.*
+All runs are in [`results/RESULTS.md`](results/RESULTS.md).
 
-All runs are in [`results/RESULTS.md`](results/RESULTS.md) and per-class scores in
-[`results/per_class.csv`](results/per_class.csv).
+### Against published models on COCO-80
+
+COCO-80 is the standard benchmark for this task: images only, 80 classes, trained on train2014 and
+tested on val2014. **Our model for it is still being trained.** Only a first baseline has been
+scored, a frozen SigLIP2 SO400M encoder with a label-query head, and it is behind the best
+published models.
+
+| Model | Input size | mAP |
+|---|---|---|
+| [ADDS, ViT-L](https://arxiv.org/abs/2208.09562) (2022) | 1344 | 93.5 |
+| [ProCI, Swin-L](https://openaccess.thecvf.com/content/CVPR2026/papers/Li_Prototype-based_Causal_Intervention_for_Multi-Label_Image_Classification_CVPR_2026_paper.pdf) (2026) | 384 | 91.4 |
+| [ML-Decoder, TResNet-XL](https://arxiv.org/abs/2111.12933) (2021) | 640 | 91.4 |
+| [Query2Label, CvT-w24](https://arxiv.org/abs/2107.10834) (2021) | 384 | 91.3 |
+| Ours, first baseline | 256 | 90.1 |
+
+Published scores are quoted from the papers. ADDS and ProCI do not state which COCO split they use,
+but both compare themselves with ML-Decoder or Query2Label in the same table. Our settings are
+chosen on 5% of train2014, never on val2014. This table and the one above use different classes,
+images and inputs, so their scores cannot be compared with each other.
 
 ### Findings
 
 Ablations are on the validation split. The caption and loss ablations use the head whose queries
 start from class-name embeddings; the final model uses random ones.
 
-- **The encoder and the head matter most.** On test, SigLIP2 SO400M with a linear layer gains
-  4.6 mAP points over the 2024 model, and the label-query head adds another 5.1.
+- **The encoder and the head matter most.** On test, SigLIP2 SO400M scores 9.4 mAP points above
+  CLIP ViT-B/32 when both get a linear layer and images only. The label-query head adds
+  another 5.1.
 - **Fine-tuning adds little.** It gains 0.7 mAP points on test for about 2.4 hours of training.
 - **Captions help slightly.** Without them, the label-query head loses 0.4 mAP points. Captions
   alone reach 74.1 mAP.
@@ -45,21 +62,6 @@ start from class-name embeddings; the final model uses random ones.
   than starting them at random (90.6 against 91.4 mAP). The two starts also differ in scale, so
   this shows only that this implementation did not help. Averaging the two fine-tuned models
   raised mAP by 0.2 points but not per-image F1, so the final model is a single network.
-
-### Comparison with published work
-
-No public model for this exact 18-class image-and-caption task was found, so there is no direct
-state-of-the-art score to beat. The comparison above uses strong public checkpoints on identical
-data. For context only, published mAP on the full COCO benchmark:
-
-| Model | Input size | COCO-80 mAP |
-|---|---|---|
-| [ASL, TResNet-L](https://arxiv.org/abs/2009.14119) | 448 | 86.6 |
-| [ML-Decoder, TResNet-XL](https://arxiv.org/abs/2111.12933) | 640 | 91.4 |
-| [Query2Label, CvT-w24](https://arxiv.org/abs/2107.10834) | 384 | 91.3 |
-
-These use 80 classes, different splits and no captions. **They cannot be ranked against the
-results above.**
 
 ## Method
 
