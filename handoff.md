@@ -108,7 +108,8 @@ $PY -m mlic.compare_runs $PLAIN ft_nocrop_ra ft_crop
 - If a change won in step 1, use its run as `--init` and pass the same option here and in step 3.
 - Fine-tuned scores average each image with its mirror image and the plain run's do not, so a small
   part of any gain comes from that.
-- If neither trial beats the plain run, try a lower `--lr` or fewer `--blocks` before step 3.
+- If neither trial beats the plain run, try a lower `--lr` or fewer `--blocks` before step 3. Do not
+  use `--blocks 0`: it tunes every block instead of none.
 
 ### 3. Train on all images
 
@@ -147,7 +148,8 @@ set.
    - that predictions average each image with its mirror image,
    - that the encoder's pretraining data may include COCO images,
    - which published scores it is compared with, and on which images.
-2. Upload it to `sugardady`, download it again and check that it gives the same predictions.
+2. Save the complete model for publishing, because `model.pt` holds only the weights that were tuned.
+   Upload it to `sugardady`, download it again and check that it gives the same predictions.
 3. Put the score in `results/coco80.csv` and the README table, then redraw the chart with
    `$PY -m mlic.compare`.
 4. Remove the second-encoder and patch-evidence options from the code if they are still unused.
@@ -172,6 +174,7 @@ set.
 | Dated log of every score and decision | `artifacts/ledger.md` | |
 | Encoder features, which can be recomputed | `artifacts/features/` | 295 GB |
 | COCO 2014 images and labels | `data/coco/` | 20 GB |
+| Helper scripts, papers and licence texts | `artifacts/tools/`, `artifacts/evidence/` | 17 MB |
 
 **Git ignores `artifacts/` and `data/`, so they exist only on the desktop, in the `plankton`
 worktree. Deleting that worktree deletes the checkpoints.**
@@ -184,6 +187,10 @@ The plan needs only one feature folder, `coco_siglip2-so400m-512_512px_g32` (54 
 - May the six unneeded feature folders be deleted?
 - Should the README show example photos with each model's predictions side by side, once the model is
   trained?
+- Should the README mention a University of Sydney paper,
+  [Multimodal Multilabel Classification by CLIP](https://arxiv.org/abs/2406.16141v1)? It appears to
+  use the same Kaggle data as the 18-class work and reports just over 90% F1 on the public
+  leaderboard. The README no longer claims that no public model for that task exists.
 
 ## Results so far
 
