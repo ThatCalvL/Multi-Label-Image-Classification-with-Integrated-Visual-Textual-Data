@@ -33,9 +33,9 @@ All runs are in [`results/RESULTS.md`](results/RESULTS.md).
 ![Bar chart of mAP on COCO-80. ADDS 93.5, ML-Decoder 91.4, ProCI 91.4, Query2Label 91.3, our first baseline 90.1.](docs/figures/coco80.png)
 
 COCO-80 is the standard benchmark for this task: images only, 80 classes, trained on train2014 and
-tested on val2014. **Our model for it is still being trained.** Only a first baseline has been
-scored, a frozen SigLIP2 SO400M encoder with a label-query head, and it is behind the best
-published models.
+tested on val2014. **Our model for it is not finished.** Only a first baseline has been scored, a
+frozen SigLIP2 SO400M encoder with a label-query head, and it is behind the best published models.
+[`handoff.md`](handoff.md) has the current status and the plan.
 
 | Model | Input size | mAP |
 |---|---|---|
